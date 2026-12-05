@@ -41,9 +41,15 @@
             <button type="button" data-command="undo" aria-label="Desfazer" title="Voltar no tempo">↶</button>
             <button type="button" data-command="redo" aria-label="Refazer" title="Avançar no Tempo">↷</button>
 
-            <button type="button" id="new-sheet-btn" aria-label="Nova folha" title="Vamos fazer de novo!"> 📄
-            </button>
+            <button type="button" id="new-sheet-btn" title="Limpar folha atual">Limpar folha</button>
+            <button type="button" id="add-page">Adicionar folha</button>
+            <button type="button" id="remove-page" disabled>Remover folha</button>
 
+            <div class="toolbar-group page-navigation" role="group" aria-label="Navegação entre folhas">
+                <button type="button" id="previous-page" aria-label="Folha anterior" disabled>←</button>
+                <span id="page-count" role="status">Folha 1 de 1</span>
+                <button type="button" id="next-page" aria-label="Próxima folha" disabled>→</button>
+            </div>
 
             <button type="button" data-command="bold" aria-label="Negrito" title="Deixa a letra mais grossinha"><strong>B</strong></button>
 
@@ -127,20 +133,18 @@
 
         </div>
 
-        <div class="editor-content">
-            <div class="text-editor" id="text-editor" role="textbox" aria-label="Área de edição de texto" aria-multiline="true"></div>
-        </div>
+        <div class="editor-content"></div>
 
     </section>
 
     <!-- Modal de confirmação para nova folha -->
-    <div class="modal-overlay" id="new-sheet-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+    <div class="modal-overlay" id="new-sheet-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-message" hidden>
         <div class="modal">
-            <h2 id="modal-title">Nova folha</h2>
-            <p>Vamos fazer de novo? Isso vai <strong>apagar o texto atual</strong> para começar uma folha em branco.</p>
+            <h2 id="modal-title">Limpar folha</h2>
+            <p id="modal-message">Quer apagar o conteúdo da folha atual?</p>
             <div class="modal-actions">
                 <button type="button" class="modal-btn modal-btn-cancel" id="modal-cancel-btn">Não, continuar escrevendo</button>
-                <button type="button" class="modal-btn modal-btn-confirm" id="modal-confirm-btn">Sim, folha nova</button>
+                <button type="button" class="modal-btn modal-btn-confirm" id="modal-confirm-btn">Sim, limpar folha</button>
             </div>
         </div>
     </div>

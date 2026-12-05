@@ -5,7 +5,6 @@ import { TextStyleKit } from "@tiptap/extension-text-style";
 
 const STORAGE_KEY = "desktop-infantil:notepad-content:v1";
 
-const editorElement = document.querySelector("#text-editor");
 const editorContentElement = document.querySelector(".editor-content");
 const toolbar = document.querySelector(".toolbar");
 const fontSelector = document.querySelector("#font-family");
@@ -19,8 +18,13 @@ const newSheetModal = document.querySelector("#new-sheet-modal");
 const modalCancelBtn = document.querySelector("#modal-cancel-btn");
 const modalConfirmBtn = document.querySelector("#modal-confirm-btn");
 
-// Guard flag para evitar loop infinito de undo
-let isUndoing = false;
+const PAGES_STORAGE_KEY = "desktop-infantil:notepad-pages:v1";
+const EMPTY_PAGE = "<p></p>";
+const previousPageButton = document.querySelector("#previous-page");
+const nextPageButton = document.querySelector("#next-page");
+const addPageButton = document.querySelector("#add-page");
+const removePageButton = document.querySelector("#remove-page");
+const pageCount = document.querySelector("#page-count");
 
 function updateCustomSwatch(color) {
     if (customColorSwatch) {
@@ -57,59 +61,121 @@ const ParagraphStyle = Extension.create({
     }
 });
 
-function loadSavedContent() {
+function loadPages() {
     try {
-        const content = localStorage.getItem(STORAGE_KEY);
-        return content ? JSON.parse(content) : "<p></p>";
+        const saved = JSON.parse(localStorage.getItem(PAGES_STORAGE_KEY));
+
+        if (Array.isArray(saved?.pages) && saved.pages.length > 0) {
+            const index = Number.isInteger(saved.activeIndex) ? saved.activeIndex : 0;
+
+            return {
+                pages: saved.pages,
+                activeIndex: Math.max(0, Math.min(index, saved.pages.length - 1))
+            };
+        }
     } catch {
-        return "<p></p>";
+        // Tenta recuperar o documento salvo no formato anterior.
+    }
+
+    try {
+        const previousContent = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return { pages: [previousContent ?? EMPTY_PAGE], activeIndex: 0 };
+    } catch {
+        return { pages: [EMPTY_PAGE], activeIndex: 0 };
     }
 }
 
-function saveContent(currentEditor) {
+const { pages: savedContents, activeIndex: initialPageIndex } = loadPages();
+const pages = savedContents.map(content => ({ content }));
+const mountedPages = new Map();
+
+let activePageIndex = initialPageIndex;
+let editor;
+
+function savePages() {
     try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(currentEditor.getJSON()));
+        localStorage.setItem(PAGES_STORAGE_KEY, JSON.stringify({
+            pages: pages.map(page => page.content),
+            activeIndex: activePageIndex
+        }));
     } catch {
-        // O editor continua funcionando mesmo que o navegador não permita salvar localmente.
+        // As folhas continuam editáveis durante a sessão.
     }
 }
 
-const editor = new Editor({
-    element: editorElement,
-    extensions: [
-        StarterKit,
-        TextStyleKit,
-        TextAlign.configure({
-            types: ["heading", "paragraph"],
-            alignments: ["left", "center", "right", "justify"]
-        }),
-        ParagraphStyle
-    ],
-    content: loadSavedContent(),
-    editorProps: {
-        attributes: {
-            class: "tiptap-content",
-            spellcheck: "true"
-        }
-    },
-    onCreate: ({ editor: currentEditor }) => updateToolbarState(currentEditor),
-    onSelectionUpdate: ({ editor: currentEditor }) => updateToolbarState(currentEditor),
-    onUpdate: ({ editor: currentEditor }) => {
-        // Evita loop infinito: se estamos processando um undo, não verificar overflow
-        if (isUndoing) return;
+function mountPage(page) {
+    const element = document.createElement("div");
+    element.className = "text-editor";
+    editorContentElement.append(element);
 
-        if (editorElement && editorElement.scrollHeight > editorElement.clientHeight) {
-            // Conteúdo excedeu a altura física da folha - desfaz a última alteração
-            isUndoing = true;
-            currentEditor.commands.undo();
-            // Libera a flag no próximo microtask para permitir digitação normal (incluindo Backspace)
-            queueMicrotask(() => { isUndoing = false; });
+    const pageEditor = new Editor({
+        element,
+        extensions: [
+            StarterKit,
+            TextStyleKit,
+            TextAlign.configure({
+                types: ["heading", "paragraph"],
+                alignments: ["left", "center", "right", "justify"]
+            }),
+            ParagraphStyle
+        ],
+        content: page.content,
+        editorProps: {
+            attributes: {
+                class: "tiptap-content",
+                role: "textbox",
+                "aria-multiline": "true",
+                spellcheck: "true"
+            }
+        },
+        onSelectionUpdate: ({ editor: currentEditor }) => {
+            if (currentEditor === editor) updateToolbarState(currentEditor);
+        },
+        onUpdate: ({ editor: currentEditor }) => {
+            page.content = currentEditor.getJSON();
+            savePages();
+            if (currentEditor === editor) updateToolbarState(currentEditor);
         }
+    });
 
-        saveContent(currentEditor);
-        updateToolbarState(currentEditor);
-    }
+    const mountedPage = { element, editor: pageEditor };
+    mountedPages.set(page, mountedPage);
+    return mountedPage;
+}
+
+function showPage(index, focus = false) {
+    if (index < 0 || index >= pages.length) return;
+
+    const previousPage = mountedPages.get(pages[activePageIndex]);
+    if (previousPage) previousPage.element.hidden = true;
+
+    const currentPage = pages[index];
+    const page = mountedPages.get(currentPage) ?? mountPage(currentPage);
+    activePageIndex = index;
+    editor = page.editor;
+    page.element.hidden = false;
+    editor.view.dom.setAttribute("aria-label", `Área de edição da folha ${index + 1}`);
+
+    pageCount.textContent = `Folha ${index + 1} de ${pages.length}`;
+    previousPageButton.disabled = index === 0;
+    nextPageButton.disabled = index === pages.length - 1;
+    removePageButton.disabled = pages.length === 1;
+
+    updateToolbarState(editor);
+    savePages();
+
+    if (focus) editor.commands.focus();
+}
+
+previousPageButton.addEventListener("click", () => showPage(activePageIndex - 1, true));
+nextPageButton.addEventListener("click", () => showPage(activePageIndex + 1, true));
+
+addPageButton.addEventListener("click", () => {
+    pages.push({ content: EMPTY_PAGE });
+    showPage(pages.length - 1, true);
 });
+
+showPage(initialPageIndex);
 
 function runCommand(command) {
     const actions = {
@@ -259,37 +325,63 @@ paragraphStyleSelector.addEventListener("change", event => {
 const newSheetBtn = document.querySelector("#new-sheet-btn");
 
 function resetEditor() {
-    editor.commands.clearContent(true);
-    editor.commands.setParagraph();
-    localStorage.removeItem(STORAGE_KEY);
-    editor.chain().focus().run();
+    editor.chain().clearContent().setParagraph().focus().run();
 }
 
-function openNewSheetModal() {
+const modalTitle = document.querySelector("#modal-title");
+const modalMessage = document.querySelector("#modal-message");
+let pendingPageAction;
+
+function removeCurrentPage() {
+    if (pages.length <= 1) return;
+
+    const [removedPage] = pages.splice(activePageIndex, 1);
+    const mountedPage = mountedPages.get(removedPage);
+    mountedPage.editor.destroy();
+    mountedPage.element.remove();
+    mountedPages.delete(removedPage);
+
+    showPage(Math.min(activePageIndex, pages.length - 1), true);
+}
+
+function openPageModal(title, message, action) {
+    pendingPageAction = action;
+    modalTitle.textContent = title;
+    modalMessage.textContent = message;
+    modalConfirmBtn.textContent = `Sim, ${title.toLowerCase()}`;
     newSheetModal.hidden = false;
-    // Focus the cancel button for accessibility
     modalCancelBtn.focus();
 }
 
 function closeNewSheetModal() {
     newSheetModal.hidden = true;
-}
-
-function handleNewSheetConfirm() {
-    resetEditor();
-    closeNewSheetModal();
+    pendingPageAction = undefined;
+    editor.commands.focus();
 }
 
 newSheetBtn.addEventListener("click", () => {
-    if (!editor.getText().trim()) {
+    if (editor.isEmpty) {
         resetEditor();
         return;
     }
-    openNewSheetModal();
+    openPageModal("Limpar folha", "Quer apagar o conteúdo da folha atual?", resetEditor);
+});
+
+removePageButton.addEventListener("click", () => {
+    openPageModal(
+        "Remover folha",
+        `Quer remover a folha ${activePageIndex + 1} e todo o seu conteúdo?`,
+        removeCurrentPage
+    );
 });
 
 modalCancelBtn.addEventListener("click", closeNewSheetModal);
-modalConfirmBtn.addEventListener("click", handleNewSheetConfirm);
+modalConfirmBtn.addEventListener("click", () => {
+    const action = pendingPageAction;
+    pendingPageAction = undefined;
+    newSheetModal.hidden = true;
+    action?.();
+});
 
 // Close modal on overlay click
 newSheetModal.addEventListener("click", (event) => {
