@@ -22,9 +22,9 @@ const PAGES_STORAGE_KEY = "desktop-infantil:notepad-pages:v1";
 const EMPTY_PAGE = "<p></p>";
 const previousPageButton = document.querySelector("#previous-page");
 const nextPageButton = document.querySelector("#next-page");
+const pageIndicator = document.querySelector("#page-indicator");
 const addPageButton = document.querySelector("#add-page");
 const removePageButton = document.querySelector("#remove-page");
-const pageCount = document.querySelector("#page-count");
 
 function updateCustomSwatch(color) {
     if (customColorSwatch) {
@@ -156,10 +156,10 @@ function showPage(index, focus = false) {
     page.element.hidden = false;
     editor.view.dom.setAttribute("aria-label", `Área de edição da folha ${index + 1}`);
 
-    pageCount.textContent = `Folha ${index + 1} de ${pages.length}`;
     previousPageButton.disabled = index === 0;
     nextPageButton.disabled = index === pages.length - 1;
     removePageButton.disabled = pages.length === 1;
+    pageIndicator.textContent = (activePageIndex + 1) + "/" + pages.length;
 
     updateToolbarState(editor);
     savePages();

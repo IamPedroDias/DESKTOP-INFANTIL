@@ -41,14 +41,24 @@
             <button type="button" data-command="undo" aria-label="Desfazer" title="Voltar no tempo">↶</button>
             <button type="button" data-command="redo" aria-label="Refazer" title="Avançar no Tempo">↷</button>
 
-            <button type="button" id="new-sheet-btn" title="Limpar folha atual">Limpar folha</button>
-            <button type="button" id="add-page">Adicionar folha</button>
-            <button type="button" id="remove-page" disabled>Remover folha</button>
+            <button type="button" id="new-sheet-btn" title="Limpar folha atual" aria-label="Limpar folha">
+                <img src="../../assets/imagens/clean.png" alt="Limpar folha">
+            </button>
+
+            <button type="button" id="add-page" title="Adicionar nova folha" aria-label="Adicionar folha"><img src="../../assets/imagens/adicionar.png" alt="Adicionar folha"></button>
+
+            <button type="button" id="remove-page" title="Remover folha" aria-label="Remover folha" disabled><img src="../../assets/imagens/remover.png" alt="Remover folha  "></button>
 
             <div class="toolbar-group page-navigation" role="group" aria-label="Navegação entre folhas">
-                <button type="button" id="previous-page" aria-label="Folha anterior" disabled>←</button>
-                <span id="page-count" role="status">Folha 1 de 1</span>
-                <button type="button" id="next-page" aria-label="Próxima folha" disabled>→</button>
+                <!-- Prev button -->
+                <button type="button"
+                        id="previous-page"
+                        class="nav-arrow"
+                        aria-label="Folha anterior"
+                        disabled><img src="../../assets/imagens/arrowback.png" alt="Folha anterior" aria-label="folha anterior"></button>
+                </button>
+                <span id="page-indicator" class="page-indicator" aria-live="polite">1/1</span>
+                <button type="button" id="next-page" class="nav-arrow" aria-label="Próxima folha" disabled><img src="../../assets/imagens/arrow.png" alt="Avançar" aria-label="próxima página"></button>
             </div>
 
             <button type="button" data-command="bold" aria-label="Negrito" title="Deixa a letra mais grossinha"><strong>B</strong></button>
