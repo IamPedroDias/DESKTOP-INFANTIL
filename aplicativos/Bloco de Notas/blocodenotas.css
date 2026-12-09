@@ -63,8 +63,12 @@ body{
 .text-editor .ProseMirror {
     display: flow-root;
     height: 100%;
-    overflow: auto;
+    overflow: hidden;
     outline: none;
+}
+
+.text-editor.has-overflow .ProseMirror {
+    overflow: auto;
 }
 
 .text-editor .ProseMirror:focus {
@@ -540,4 +544,11 @@ margin-top: 3px;
 }
 #previous-page img {
     margin-top: 3px;
+}
+
+.tiptap-image {
+    max-width: 100%;
+    height: auto;
+    border-radius: 4px;
+    margin: 8px 0;
 }

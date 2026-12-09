@@ -1,7 +1,10 @@
 import { Editor, Extension } from "@tiptap/core";
+import { DOMParser as ProseMirrorDOMParser, DOMSerializer } from "@tiptap/pm/model";
+import { Plugin } from "@tiptap/pm/state";
 import StarterKit from "@tiptap/starter-kit";
 import TextAlign from "@tiptap/extension-text-align";
 import { TextStyleKit } from "@tiptap/extension-text-style";
+import Image from "@tiptap/extension-image";
 
 const STORAGE_KEY = "desktop-infantil:notepad-content:v1";
 
@@ -25,11 +28,101 @@ const nextPageButton = document.querySelector("#next-page");
 const pageIndicator = document.querySelector("#page-indicator");
 const addPageButton = document.querySelector("#add-page");
 const removePageButton = document.querySelector("#remove-page");
+const PAGE_BOTTOM_SAFETY_PX = 4;
 
 function updateCustomSwatch(color) {
     if (customColorSwatch) {
         customColorSwatch.style.setProperty("--swatch-color", color);
     }
+}
+
+function measurePageOverflow(view, doc, safetyMargin = PAGE_BOTTOM_SAFETY_PX) {
+    const page = document.createElement("div");
+    page.className = "text-editor";
+    page.setAttribute("aria-hidden", "true");
+    page.style.cssText = "position: fixed; left: -10000px; top: 0; visibility: hidden; pointer-events: none;";
+
+    const content = document.createElement("div");
+    content.className = view.dom.className;
+    content.removeAttribute("contenteditable");
+    content.append(DOMSerializer.fromSchema(view.state.schema).serializeFragment(doc.content));
+    page.append(content);
+    document.body.append(page);
+
+    const fullPageHeight = page.getBoundingClientRect().height;
+    page.style.height = `${fullPageHeight - safetyMargin}px`;
+    const overflow = Math.max(0, content.scrollHeight - content.clientHeight);
+    page.remove();
+    return overflow;
+}
+
+function updatePageOverflowState(element, view) {
+    const hasActualOverflow = measurePageOverflow(view, view.state.doc, 0) > 0;
+    element.classList.toggle("has-overflow", hasActualOverflow);
+}
+
+function parsePlainTextSlice(view, text) {
+    const wrapper = document.createElement("div");
+    for (const line of text.split("\n")) {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = line;
+        wrapper.append(paragraph);
+    }
+
+    return ProseMirrorDOMParser.fromSchema(view.state.schema).parseSlice(wrapper, {
+        preserveWhitespace: "full"
+    });
+}
+
+const PageLimit = Extension.create({
+    name: "pageLimit",
+
+    addProseMirrorPlugins() {
+        return [new Plugin({
+            filterTransaction: (transaction, state) => {
+                if (!transaction.docChanged) return true;
+
+                const view = this.editor.view;
+                const currentOverflow = measurePageOverflow(view, state.doc);
+                const nextOverflow = measurePageOverflow(view, transaction.doc);
+
+                // Existing overfull pages remain editable so the user can remove content.
+                // New edits may keep or reduce overflow, but cannot make it worse.
+                return nextOverflow <= currentOverflow || nextOverflow === 0;
+            }
+        })];
+    }
+});
+
+function handlePagePaste(view, event, slice) {
+    const fullPaste = view.state.tr.replaceSelection(slice);
+    if (measurePageOverflow(view, fullPaste.doc) === 0) return false;
+
+    const clipboardText = event.clipboardData?.getData("text/plain")
+        || slice.content.textBetween(0, slice.content.size, "\n");
+    const characters = Array.from(clipboardText.replace(/\r\n?/g, "\n"));
+    let low = 0;
+    let high = characters.length;
+
+    while (low < high) {
+        const middle = Math.ceil((low + high) / 2);
+        const partialSlice = parsePlainTextSlice(view, characters.slice(0, middle).join(""));
+        const candidate = view.state.tr.replaceSelection(partialSlice);
+
+        if (measurePageOverflow(view, candidate.doc) === 0) {
+            low = middle;
+        } else {
+            high = middle - 1;
+        }
+    }
+
+    if (low > 0) {
+        const partialSlice = parsePlainTextSlice(view, characters.slice(0, low).join(""));
+        view.dispatch(view.state.tr.replaceSelection(partialSlice).scrollIntoView());
+    }
+
+    // A paste that exceeds the page is inserted as plain text up to the available space.
+    return true;
 }
 
 const ParagraphStyle = Extension.create({
@@ -117,7 +210,13 @@ function mountPage(page) {
                 types: ["heading", "paragraph"],
                 alignments: ["left", "center", "right", "justify"]
             }),
-            ParagraphStyle
+            ParagraphStyle,
+            PageLimit,
+            Image.configure({
+                HTMLAttributes: {
+                    class: "tiptap-image"
+                }
+            })
         ],
         content: page.content,
         editorProps: {
@@ -126,17 +225,21 @@ function mountPage(page) {
                 role: "textbox",
                 "aria-multiline": "true",
                 spellcheck: "true"
-            }
+            },
+            handlePaste: handlePagePaste
         },
         onSelectionUpdate: ({ editor: currentEditor }) => {
             if (currentEditor === editor) updateToolbarState(currentEditor);
         },
         onUpdate: ({ editor: currentEditor }) => {
             page.content = currentEditor.getJSON();
+            updatePageOverflowState(element, currentEditor.view);
             savePages();
             if (currentEditor === editor) updateToolbarState(currentEditor);
         }
     });
+
+    updatePageOverflowState(element, pageEditor.view);
 
     const mountedPage = { element, editor: pageEditor };
     mountedPages.set(page, mountedPage);
@@ -320,6 +423,35 @@ sizeSelector.addEventListener("change", event => {
 
 paragraphStyleSelector.addEventListener("change", event => {
     applyParagraphStyle(event.target.value);
+});
+
+const insertImageBtn = document.querySelector("#insert-image-btn");
+const imageFileInput = document.querySelector("#image-file-input");
+
+insertImageBtn?.addEventListener("click", () => {
+    imageFileInput?.click();
+});
+
+imageFileInput?.addEventListener("change", (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+        alert("Por favor, selecione um arquivo de imagem válido.");
+        return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+        alert("A imagem deve ter no máximo 5MB.");
+        return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        editor.chain().focus().setImage({ src: e.target.result }).run();
+    };
+    reader.readAsDataURL(file);
+    event.target.value = "";
 });
 
 const newSheetBtn = document.querySelector("#new-sheet-btn");

@@ -38,8 +38,8 @@
                 <option value="32">32</option>
             </select>
 
-            <button type="button" data-command="undo" aria-label="Desfazer" title="Voltar no tempo">↶</button>
-            <button type="button" data-command="redo" aria-label="Refazer" title="Avançar no Tempo">↷</button>
+            <button type="button" data-command="undo" aria-label="Desfazer" title="Voltar no tempo"><img src="../../assets/imagens/undo.png"></button>
+            <button type="button" data-command="redo" aria-label="Refazer" title="Avançar no Tempo"><img src="../../assets/imagens/redo.png"></button>
 
             <button type="button" id="new-sheet-btn" title="Limpar folha atual" aria-label="Limpar folha">
                 <img src="../../assets/imagens/clean.png" alt="Limpar folha">
@@ -88,6 +88,11 @@
                 <option value="figure-title">Título de imagem</option>
                 <option value="figure-caption">Legenda de imagem</option>
             </select>
+
+            <button type="button" id="insert-image-btn" aria-label="Inserir imagem" title="Inserir imagem do computador">
+                <img src="../../assets/imagens/imagem.png" alt="Inserir imagem">
+            </button>
+            <input type="file" id="image-file-input" accept="image/*" hidden>
 
             <div class="color-palette">
                 <span>Cor:</span>
